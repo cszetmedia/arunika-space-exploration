@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Kapal Arunika — game eksplorasi luar angkasa 2D: pindai 5 planet Sistem Lentera, kumpulkan resource, kembali ke Stasiun Lentera.">
+<title>ARUNIKA — Penjelajah Sistem Lentera</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #04061a;
+    height: 100%;
+    overflow: hidden;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+  }
+  #wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    width: 100vw;
+  }
+  canvas {
+    display: block;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    background: #070b1d;
+    image-rendering: auto;
+  }
+</style>
+</head>
+<body>
+<noscript>Kapal Arunika butuh JavaScript — aktifkan JavaScript di browser untuk bermain.</noscript>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
