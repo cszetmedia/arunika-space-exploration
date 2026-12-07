@@ -30,6 +30,13 @@ Kristal Kirana 15, Air Tirta 20, Logam Bara 15), lalu dock di stasiun.
 Ada yang membuat rute jadi keputusan: suar surya berkala (fuel boros 2x),
 sabuk asteroid, badai di Tirta, komet melintas, dan Sonda Tua di ujung sistem.
 
+Semua visual digambar prosedural di canvas — nebula berlapis, tiga lapis
+bintang parallax berkelip, planet berhalo atmosfer dengan detail permukaan
+(kawah berkilau kristal, mata badai, cincin debu emas, retakan lava pijar,
+bintik badai raksasa), korona bintang berputar, stasiun bercincin jendela,
+dan kapal bersayap oranye dengan api thrust dua lapis. Suara synth WebAudio,
+tanpa aset luar, tanpa network.
+
 ## Menjalankan
 
 ```sh

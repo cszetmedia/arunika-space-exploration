@@ -7,27 +7,32 @@ import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, PLANETS, STAR, STATION, RESOURCES, TE
 /** Siapkan latar: 3 lapis bintang parallax + nebula + galaksi jauh. */
 export function initBackground(rng) {
   const layers = [];
-  const counts = [140, 110, 70];
+  const counts = [420, 300, 190];
   const parallax = [0.25, 0.5, 0.8];
+  const starTints = ['#dfeaff', '#ffe9c4', '#ffd7e8', '#b8f4ff', '#ffffff'];
   for (let l = 0; l < 3; l++) {
     const stars = [];
     for (let i = 0; i < counts[l]; i++) {
       stars.push({
         x: rng() * WORLD_W,
         y: rng() * WORLD_H,
-        r: 0.6 + rng() * (l + 1) * 0.7,
+        r: 0.5 + rng() * (l + 1) * 0.85,
         tw: rng() * Math.PI * 2,
-        warm: rng() > 0.75,
+        tint: starTints[Math.floor(rng() * starTints.length)],
+        sparkle: l === 2 && rng() > 0.82,
       });
     }
     layers.push({ stars, parallax: parallax[l] });
   }
   const nebulae = [
-    { x: 1500, y: 1200, r: 900, color: '124, 80, 200' },
-    { x: 4800, y: 1300, r: 1000, color: '40, 140, 160' },
-    { x: 4200, y: 3400, r: 1100, color: '180, 60, 110' },
-    { x: 1800, y: 3300, r: 800, color: '60, 70, 190' },
-    { x: 3200, y: 2200, r: 1300, color: '90, 50, 160' },
+    { x: 1500, y: 1200, r: 950, color: '139, 92, 246' },
+    { x: 4800, y: 1300, r: 1050, color: '45, 180, 190' },
+    { x: 4200, y: 3400, r: 1150, color: '219, 84, 150' },
+    { x: 1800, y: 3300, r: 850, color: '79, 110, 240' },
+    { x: 3200, y: 2200, r: 1350, color: '124, 58, 237' },
+    { x: 3200, y: 900, r: 800, color: '56, 189, 248' },
+    { x: 900, y: 2600, r: 750, color: '244, 114, 182' },
+    { x: 5500, y: 2400, r: 900, color: '52, 211, 153' },
   ];
   const galaxies = [
     { x: 900, y: 800, r: 46, angle: 0.6 },
@@ -52,6 +57,26 @@ function onScreen(sx, sy, margin) {
   return sx > -margin && sx < VIEW_W + margin && sy > -margin && sy < VIEW_H + margin;
 }
 
+/** '#rrggbb' + alpha -> rgba() untuk halo/glow. */
+function hexA(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+/** Panel HUD membulat dengan isian gradasi halus. */
+function panel(ctx, x, y, w, h, border) {
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, 'rgba(10,16,38,0.86)');
+  g.addColorStop(1, 'rgba(4,8,22,0.82)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
 // ---------------------------------------------------------------- latar
 
 export function drawBackground(ctx, cam, bg, t) {
@@ -63,16 +88,19 @@ export function drawBackground(ctx, cam, bg, t) {
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  // Nebula berlapis (parallax ringan, bergerak lambat mengikuti kamera)
+  // Nebula berlapis (parallax ringan): dua gumpalan bergeser per nebula
+  // agar tepinya tidak bulat sempurna, plus inti yang lebih pekat.
   for (const n of bg.nebulae) {
     const s = toScreen({ x: cam.x * 0.4, y: cam.y * 0.4 }, n.x, n.y);
     if (!onScreen(s.x, s.y, n.r)) continue;
-    const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, n.r);
-    g.addColorStop(0, `rgba(${n.color},0.20)`);
-    g.addColorStop(0.6, `rgba(${n.color},0.08)`);
-    g.addColorStop(1, `rgba(${n.color},0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(s.x - n.r, s.y - n.r, n.r * 2, n.r * 2);
+    for (const [ox, oy, rr, a] of [[0, 0, 1, 0.30], [n.r * 0.35, -n.r * 0.22, 0.62, 0.20], [-n.r * 0.3, n.r * 0.28, 0.5, 0.16]]) {
+      const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 0, s.x + ox, s.y + oy, n.r * rr);
+      g.addColorStop(0, `rgba(${n.color},${a})`);
+      g.addColorStop(0.55, `rgba(${n.color},${a * 0.45})`);
+      g.addColorStop(1, `rgba(${n.color},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(s.x + ox - n.r * rr, s.y + oy - n.r * rr, n.r * rr * 2, n.r * rr * 2);
+    }
   }
 
   // Galaksi jauh
@@ -98,15 +126,32 @@ export function drawBackground(ctx, cam, bg, t) {
     for (const st of layer.stars) {
       const s = toScreen({ x: cam.x * layer.parallax, y: cam.y * layer.parallax }, st.x, st.y);
       if (!onScreen(s.x, s.y, 4)) continue;
-      const twinkle = 0.65 + 0.35 * Math.sin(t * 1.7 + st.tw);
+      const twinkle = 0.6 + 0.4 * Math.sin(t * 1.7 + st.tw);
       ctx.globalAlpha = twinkle;
-      ctx.fillStyle = st.warm ? '#ffe9c4' : '#dfeaff';
+      ctx.fillStyle = st.tint;
       ctx.beginPath();
       ctx.arc(s.x, s.y, st.r, 0, Math.PI * 2);
       ctx.fill();
+      // Bintang besar: halo + kilau silang empat arah
+      if (st.sparkle) {
+        const arm = 7 + 3 * Math.sin(t * 2.3 + st.tw);
+        ctx.strokeStyle = st.tint;
+        ctx.globalAlpha = twinkle * 0.55;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(s.x - arm, s.y); ctx.lineTo(s.x + arm, s.y);
+        ctx.moveTo(s.x, s.y - arm); ctx.lineTo(s.x, s.y + arm);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
   }
+  // Vignette halus agar fokus ke tengah frame
+  const vig = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,10,0.38)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
 // ---------------------------------------------------------------- benda langit
@@ -116,6 +161,16 @@ export function drawPlanet(ctx, p, cam, t) {
   const s = toScreen(cam, p.x, p.y);
   if (!onScreen(s.x, s.y, p.r + 160)) return;
   const r = p.r;
+
+  // Halo atmosfer berwarna planet — membuat planet "menyala" di ruang gelap
+  const halo = ctx.createRadialGradient(s.x, s.y, r * 0.8, s.x, s.y, r * 1.9);
+  halo.addColorStop(0, hexA(p.color, 0.34));
+  halo.addColorStop(0.55, hexA(p.color, 0.13));
+  halo.addColorStop(1, hexA(p.color, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
 
   // Cincin Senja (di belakang planet)
   if (p.ring) drawRing(ctx, s, r, t);
@@ -153,53 +208,97 @@ export function drawPlanet(ctx, p, cam, t) {
   ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2);
   ctx.restore();
 
-  // Rim atmosfer
+  // Kilau specular di sisi menghadap cahaya
+  const spec = ctx.createRadialGradient(s.x - r * 0.42, s.y - r * 0.46, 0, s.x - r * 0.42, s.y - r * 0.46, r * 0.55);
+  spec.addColorStop(0, 'rgba(255,255,255,0.35)');
+  spec.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = spec;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rim atmosfer dua lapis
   ctx.strokeStyle = p.light;
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.arc(s.x, s.y, r + 1.5, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.globalAlpha = 0.22;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r + 4, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Label
+  // Label dengan bayangan agar terbaca di atas nebula terang
   ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0,0,0,0.85)';
+  ctx.shadowBlur = 6;
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText(p.name.toUpperCase(), s.x, s.y + r + 24);
-  ctx.fillStyle = '#b9c4e8';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillText(p.name.toUpperCase(), s.x, s.y + r + 26);
+  ctx.fillStyle = '#cdd9f5';
   ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText(p.kind, s.x, s.y + r + 42);
+  ctx.fillText(p.kind, s.x, s.y + r + 44);
+  ctx.shadowBlur = 0;
 }
 
 function drawCraters(ctx, s, r, alpha) {
-  ctx.fillStyle = `rgba(60,25,10,${alpha})`;
-  const spots = [[-0.35, -0.2, 0.22], [0.3, 0.15, 0.16], [0.05, -0.45, 0.13], [-0.1, 0.4, 0.18], [0.45, -0.35, 0.1]];
+  const spots = [[-0.35, -0.2, 0.22], [0.3, 0.15, 0.16], [0.05, -0.45, 0.13], [-0.1, 0.4, 0.18], [0.45, -0.35, 0.1], [-0.55, 0.3, 0.09], [0.15, 0.55, 0.11]];
   for (const [dx, dy, rr] of spots) {
+    // Lantai kawah gelap + bibir terang di sisi cahaya + bayangan di sisi lawan
+    ctx.fillStyle = `rgba(60,25,10,${alpha})`;
     ctx.beginPath();
     ctx.arc(s.x + dx * r, s.y + dy * r, rr * r, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,225,190,0.55)';
+    ctx.lineWidth = Math.max(1.5, rr * r * 0.16);
+    ctx.beginPath();
+    ctx.arc(s.x + dx * r, s.y + dy * r, rr * r, Math.PI * 0.9, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,15,5,0.5)';
+    ctx.beginPath();
+    ctx.arc(s.x + dx * r, s.y + dy * r, rr * r, -Math.PI * 0.1, Math.PI * 0.7);
+    ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(255,220,180,0.25)';
-  ctx.beginPath();
-  ctx.arc(s.x - r * 0.3, s.y - r * 0.28, r * 0.08, 0, Math.PI * 2);
-  ctx.fill();
+  // Bintik kristal berkilau di permukaan Kirana
+  ctx.fillStyle = 'rgba(255,190,240,0.9)';
+  for (const [dx, dy] of [[-0.2, 0.1], [0.35, -0.15], [0.05, 0.3], [-0.45, -0.4]]) {
+    ctx.beginPath();
+    ctx.arc(s.x + dx * r, s.y + dy * r, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawStorm(ctx, s, r, t) {
-  // Awan pusaran: busur-busur putih kebiruan berputar pelan
-  ctx.strokeStyle = 'rgba(220,240,255,0.5)';
-  ctx.lineWidth = r * 0.09;
-  for (let i = 0; i < 3; i++) {
-    const a0 = t * 0.12 + i * 2.1;
+  // Daratan samar di bawah awan
+  ctx.fillStyle = 'rgba(46,160,120,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(s.x - r * 0.35, s.y + r * 0.3, r * 0.34, r * 0.2, 0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(s.x + r * 0.45, s.y + r * 0.45, r * 0.24, r * 0.15, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  // Awan pusaran: busur-busur putih kebiruan berputar pelan, dua lapis
+  for (let i = 0; i < 4; i++) {
+    const a0 = t * 0.12 + i * 1.7;
+    ctx.strokeStyle = `rgba(230,245,255,${0.62 - i * 0.09})`;
+    ctx.lineWidth = r * (0.11 - i * 0.012);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(s.x, s.y, r * (0.45 + i * 0.2), a0, a0 + 2.4);
+    ctx.arc(s.x, s.y, r * (0.32 + i * 0.19), a0, a0 + 2.6);
     ctx.stroke();
   }
-  // Mata badai
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  // Mata badai + cincin awannya
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = r * 0.06;
   ctx.beginPath();
-  ctx.arc(s.x + r * 0.25, s.y - r * 0.15, r * 0.1, 0, Math.PI * 2);
+  ctx.arc(s.x + r * 0.25, s.y - r * 0.15, r * 0.17, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(s.x + r * 0.25, s.y - r * 0.15, r * 0.09, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -214,27 +313,41 @@ function drawDunes(ctx, s, r) {
 }
 
 function drawLava(ctx, s, r, t) {
-  // Retakan lava menyala berdenyut
-  const pulse = 0.55 + 0.35 * Math.sin(t * 2.2);
-  ctx.strokeStyle = `rgba(255,${Math.floor(120 + 60 * pulse)},40,${0.75 * pulse + 0.2})`;
-  ctx.lineWidth = r * 0.07;
+  // Retakan lava menyala berdenyut: garis pijar lebar di bawah, inti kuning di atas
+  const pulse = 0.6 + 0.4 * Math.sin(t * 2.2);
+  const cracks = [
+    [[-0.62, 0.1], [-0.15, -0.15], [0.25, 0.2], [0.62, -0.1]],
+    [[-0.3, 0.55], [0.1, 0.35], [0.45, 0.6]],
+    [[-0.45, -0.45], [-0.05, -0.3], [0.3, -0.5]],
+  ];
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(s.x - r * 0.6, s.y + r * 0.1);
-  ctx.lineTo(s.x - r * 0.15, s.y - r * 0.15);
-  ctx.lineTo(s.x + r * 0.25, s.y + r * 0.2);
-  ctx.lineTo(s.x + r * 0.6, s.y - r * 0.1);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(s.x - r * 0.3, s.y + r * 0.55);
-  ctx.lineTo(s.x + r * 0.1, s.y + r * 0.35);
-  ctx.lineTo(s.x + r * 0.45, s.y + r * 0.6);
-  ctx.stroke();
-  // Titik gunung menyala
-  ctx.fillStyle = `rgba(255,180,80,${pulse})`;
-  ctx.beginPath();
-  ctx.arc(s.x + r * 0.3, s.y - r * 0.45, r * 0.09, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.lineJoin = 'round';
+  for (const [width, style] of [
+    [r * 0.13, `rgba(255,90,20,${0.4 * pulse})`],
+    [r * 0.07, `rgba(255,${Math.floor(130 + 60 * pulse)},40,${0.85 * pulse})`],
+    [r * 0.03, `rgba(255,230,160,${0.9 * pulse})`],
+  ]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    for (const crack of cracks) {
+      ctx.beginPath();
+      crack.forEach(([dx, dy], i) => {
+        if (i === 0) ctx.moveTo(s.x + dx * r, s.y + dy * r);
+        else ctx.lineTo(s.x + dx * r, s.y + dy * r);
+      });
+      ctx.stroke();
+    }
+  }
+  // Danau lava + titik gunung menyala dengan halo
+  for (const [dx, dy, rr] of [[0.3, -0.45, 0.1], [-0.25, 0.25, 0.07]]) {
+    const g = ctx.createRadialGradient(s.x + dx * r, s.y + dy * r, 0, s.x + dx * r, s.y + dy * r, rr * r * 2.6);
+    g.addColorStop(0, `rgba(255,200,100,${0.85 * pulse})`);
+    g.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(s.x + dx * r, s.y + dy * r, rr * r * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawBands(ctx, s, r, t) {
@@ -248,11 +361,20 @@ function drawBands(ctx, s, r, t) {
     ctx.fillStyle = b.c;
     ctx.fillRect(s.x - r, s.y + b.y * r - (b.h * r) / 2, r * 2, b.h * r);
   }
-  // Bintik badai besar
+  // Bintik badai besar dengan cincin pusaran
   const bx = s.x + r * 0.35 + Math.sin(t * 0.3) * 4;
-  ctx.fillStyle = 'rgba(220,120,90,0.6)';
+  ctx.fillStyle = 'rgba(226,110,80,0.75)';
   ctx.beginPath();
-  ctx.ellipse(bx, s.y + r * 0.15, r * 0.22, r * 0.13, 0, 0, Math.PI * 2);
+  ctx.ellipse(bx, s.y + r * 0.15, r * 0.24, r * 0.14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,200,0.65)';
+  ctx.lineWidth = r * 0.03;
+  ctx.beginPath();
+  ctx.ellipse(bx, s.y + r * 0.15, r * 0.17, r * 0.095, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,240,225,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(bx, s.y + r * 0.15, r * 0.08, r * 0.045, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -260,24 +382,25 @@ function drawRing(ctx, s, r, t) {
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(-0.35);
-  ctx.strokeStyle = 'rgba(232,194,90,0.75)';
-  ctx.lineWidth = r * 0.1;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,233,168,0.5)';
-  ctx.lineWidth = r * 0.04;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 1.95, r * 0.5, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  // Partikel cincin
-  ctx.fillStyle = 'rgba(255,230,160,0.85)';
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2 + t * 0.05;
-    const px = Math.cos(a) * r * 1.75;
-    const py = Math.sin(a) * r * 0.42;
+  // Tiga pita cincin dengan celah gelap di antaranya
+  for (const [rad, wdt, style] of [
+    [1.5, 0.07, 'rgba(214,170,80,0.55)'],
+    [1.75, 0.11, 'rgba(232,194,90,0.8)'],
+    [2.02, 0.045, 'rgba(255,233,168,0.55)'],
+  ]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = r * wdt;
     ctx.beginPath();
-    ctx.arc(px, py, 2, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, r * rad, r * rad * 0.24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Partikel debu emas mengorbit di pita utama
+  for (let i = 0; i < 42; i++) {
+    const a = (i / 42) * Math.PI * 2 + t * 0.06 + Math.sin(i * 7.3) * 0.05;
+    const rad = r * (1.68 + ((i * 37) % 10) / 10 * 0.18);
+    ctx.fillStyle = `rgba(255,${225 + (i % 3) * 10},160,${0.55 + (i % 4) * 0.12})`;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad * 0.24, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -305,6 +428,34 @@ export function drawStar(ctx, cam, t) {
   ctx.beginPath();
   ctx.arc(s.x, s.y, STAR.r, 0, Math.PI * 2);
   ctx.fill();
+  // Granulasi permukaan + lidah api korona berputar pelan
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, STAR.r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,240,200,0.16)';
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.39996; // sudut emas: sebaran merata deterministik
+    const d = STAR.r * 0.86 * Math.sqrt((i + 0.5) / 60);
+    ctx.beginPath();
+    ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 3.5 + (i % 4) * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,170,70,0.5)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + t * 0.07;
+    const len = STAR.r * (0.28 + 0.16 * Math.sin(t * 1.9 + i * 1.7));
+    ctx.lineWidth = 5 - (i % 3);
+    ctx.beginPath();
+    ctx.moveTo(s.x + Math.cos(a) * STAR.r * 0.98, s.y + Math.sin(a) * STAR.r * 0.98);
+    ctx.quadraticCurveTo(
+      s.x + Math.cos(a + 0.16) * (STAR.r + len * 0.6), s.y + Math.sin(a + 0.16) * (STAR.r + len * 0.6),
+      s.x + Math.cos(a + 0.3) * (STAR.r + len), s.y + Math.sin(a + 0.3) * (STAR.r + len),
+    );
+    ctx.stroke();
+  }
   // Zona bahaya (putus-putus)
   ctx.strokeStyle = 'rgba(255,120,60,0.5)';
   ctx.setLineDash([8, 10]);
@@ -334,35 +485,81 @@ export function drawStation(ctx, cam, t) {
   ctx.arc(s.x, s.y, STATION.dockR, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  // Panel surya
-  ctx.fillStyle = '#2a4d8f';
-  ctx.fillRect(s.x - 78, s.y - 10, 46, 20);
-  ctx.fillRect(s.x + 32, s.y - 10, 46, 20);
-  ctx.strokeStyle = '#7fb2ff';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(s.x - 78, s.y - 10, 46, 20);
-  ctx.strokeRect(s.x + 32, s.y - 10, 46, 20);
-  // Cincin stasiun
+  // Halo stasiun
+  const sh = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 120);
+  sh.addColorStop(0, 'rgba(127,231,255,0.22)');
+  sh.addColorStop(1, 'rgba(127,231,255,0)');
+  ctx.fillStyle = sh;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, 120, 0, Math.PI * 2);
+  ctx.fill();
+  // Panel surya bergrid dengan rangka penghubung
+  ctx.strokeStyle = '#8fa3c8';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(s.x - 84, s.y); ctx.lineTo(s.x + 84, s.y);
+  ctx.stroke();
+  for (const px of [s.x - 86, s.x + 34]) {
+    ctx.fillStyle = '#2456a8';
+    ctx.fillRect(px, s.y - 13, 52, 26);
+    ctx.strokeStyle = '#7fb2ff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px, s.y - 13, 52, 26);
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(px + i * 13, s.y - 13); ctx.lineTo(px + i * 13, s.y + 13);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(px, s.y); ctx.lineTo(px + 52, s.y);
+    ctx.stroke();
+  }
+  // Cincin stasiun beruas + jari-jari dok
   ctx.strokeStyle = '#c8d4f2';
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.arc(s.x, s.y, STATION.r, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#1b2b52';
+  ctx.strokeStyle = '#5a6f9e';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + t * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(s.x + Math.cos(a) * 12, s.y + Math.sin(a) * 12);
+    ctx.lineTo(s.x + Math.cos(a) * (STATION.r - 4), s.y + Math.sin(a) * (STATION.r - 4));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#16244a';
   ctx.beginPath();
-  ctx.arc(s.x, s.y, STATION.r - 6, 0, Math.PI * 2);
+  ctx.arc(s.x, s.y, STATION.r - 9, 0, Math.PI * 2);
   ctx.fill();
-  // Inti
+  // Jendela cincin menyala
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + t * 0.05;
+    ctx.fillStyle = i % 3 === 0 ? '#ffd166' : '#bfe9ff';
+    ctx.beginPath();
+    ctx.arc(s.x + Math.cos(a) * STATION.r, s.y + Math.sin(a) * STATION.r, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Inti berdenyut
+  const corePulse = 10 + Math.sin(t * 2.4) * 1.6;
   ctx.fillStyle = '#7fe7ff';
   ctx.beginPath();
-  ctx.arc(s.x, s.y, 10, 0, Math.PI * 2);
+  ctx.arc(s.x, s.y, corePulse, 0, Math.PI * 2);
   ctx.fill();
-  // Lampu berkedip
-  const blink = Math.sin(t * 4) > 0;
-  ctx.fillStyle = blink ? '#ff5a5a' : '#7a2020';
+  ctx.fillStyle = '#eafcff';
   ctx.beginPath();
-  ctx.arc(s.x, s.y - STATION.r, 3.5, 0, Math.PI * 2);
+  ctx.arc(s.x - 3, s.y - 3, 4, 0, Math.PI * 2);
   ctx.fill();
+  // Lampu berkedip bergantian di empat arah
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 - Math.PI / 2;
+    const on = Math.sin(t * 4 + i * Math.PI) > 0;
+    ctx.fillStyle = on ? '#ff5a5a' : '#7a2020';
+    ctx.beginPath();
+    ctx.arc(s.x + Math.cos(a) * (STATION.r + 7), s.y + Math.sin(a) * (STATION.r + 7), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 15px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -380,21 +577,47 @@ export function drawAsteroids(ctx, rocks, cam) {
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.rotate(rock.rot);
-    ctx.beginPath();
+    const outline = new Path2D();
     const n = rock.verts.length;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const rr = rock.r * rock.verts[i];
-      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      if (i === 0) outline.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else outline.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    outline.closePath();
+    ctx.beginPath();
+    ctx.clip(outline);
+    const shade = Math.floor(90 * rock.shade);
+    const body = ctx.createLinearGradient(-rock.r, -rock.r, rock.r, rock.r);
+    body.addColorStop(0, `rgb(${shade + 78},${shade + 62},${shade + 44})`);
+    body.addColorStop(0.55, `rgb(${shade + 44},${shade + 34},${shade + 24})`);
+    body.addColorStop(1, `rgb(${shade + 16},${shade + 12},${shade + 10})`);
+    ctx.fillStyle = body;
+    ctx.fill(outline);
+    // Faset dalam: poligon lebih kecil bergeser ke arah cahaya
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = rock.r * rock.verts[i] * 0.58;
+      const px = Math.cos(a) * rr - rock.r * 0.14;
+      const py = Math.sin(a) * rr - rock.r * 0.14;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    const shade = Math.floor(90 * rock.shade);
-    ctx.fillStyle = `rgb(${shade + 40},${shade + 30},${shade + 20})`;
+    ctx.fillStyle = `rgba(255,225,190,${0.10 + 0.12 * rock.shade})`;
     ctx.fill();
-    ctx.strokeStyle = `rgba(220,190,150,${0.35 * rock.shade + 0.15})`;
+    // Kawah kecil di permukaan batu
+    ctx.fillStyle = 'rgba(30,20,14,0.45)';
+    for (const [dx, dy, rr] of [[-0.25, -0.1, 0.16], [0.3, 0.25, 0.12], [0.05, -0.4, 0.1]]) {
+      ctx.beginPath();
+      ctx.arc(dx * rock.r, dy * rock.r, rr * rock.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(235,205,165,${0.4 * rock.shade + 0.2})`;
     ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.stroke(outline);
     ctx.restore();
   }
 }
@@ -407,25 +630,36 @@ export function drawCrystals(ctx, crystals, cam, t) {
     if (!onScreen(s.x, s.y, 30)) continue;
     const bob = Math.sin(t * 2 + c.phase) * 3;
     const res = RESOURCES[c.resource];
+    // Halo berwarna resource agar kristal terbaca sebagai benda yang bisa diambil
+    const halo = ctx.createRadialGradient(s.x, s.y + bob, 0, s.x, s.y + bob, 30);
+    halo.addColorStop(0, hexA(res.color, 0.5));
+    halo.addColorStop(1, hexA(res.color, 0));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y + bob, 30, 0, Math.PI * 2);
+    ctx.fill();
     ctx.save();
     ctx.translate(s.x, s.y + bob);
     ctx.rotate(Math.sin(t + c.phase) * 0.25);
     ctx.fillStyle = res.color;
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.95;
     ctx.beginPath();
-    ctx.moveTo(0, -11);
-    ctx.lineTo(7, 0);
-    ctx.lineTo(0, 11);
-    ctx.lineTo(-7, 0);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(9.5, 0);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-9.5, 0);
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.beginPath();
-    ctx.moveTo(0, -11);
-    ctx.lineTo(3, 0);
-    ctx.lineTo(0, 2);
-    ctx.lineTo(-3, 0);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-4, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -497,44 +731,90 @@ export function drawShip(ctx, ship, cam, t) {
   ctx.translate(s.x, s.y);
   ctx.rotate(ship.angle);
   // Glow mesin
-  const glow = ctx.createRadialGradient(-14, 0, 0, -14, 0, 26);
-  glow.addColorStop(0, 'rgba(255,150,50,0.5)');
+  const glow = ctx.createRadialGradient(-18, 0, 0, -18, 0, 38);
+  glow.addColorStop(0, 'rgba(255,150,50,0.55)');
   glow.addColorStop(1, 'rgba(255,150,50,0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(-14, 0, 26, 0, Math.PI * 2);
+  ctx.arc(-18, 0, 38, 0, Math.PI * 2);
   ctx.fill();
-  // Api thrust berdenyut
+  // Api thrust berdenyut dua lapis (luar oranye, inti kuning-putih)
   if (ship.flame > 0.05) {
-    const fl = (16 + 9 * Math.sin(t * 31)) * ship.flame;
-    const fg = ctx.createLinearGradient(-14, 0, -14 - fl, 0);
-    fg.addColorStop(0, 'rgba(255,230,150,0.95)');
-    fg.addColorStop(0.5, 'rgba(255,140,40,0.85)');
-    fg.addColorStop(1, 'rgba(255,80,20,0)');
-    ctx.fillStyle = fg;
+    const fl = (30 + 12 * Math.sin(t * 31)) * ship.flame;
+    for (const [len, wid, c0, c1] of [
+      [fl, 9, 'rgba(255,170,60,0.9)', 'rgba(255,70,15,0)'],
+      [fl * 0.62, 5, 'rgba(255,245,200,0.98)', 'rgba(255,190,80,0)'],
+    ]) {
+      const fg = ctx.createLinearGradient(-17, 0, -17 - len, 0);
+      fg.addColorStop(0, c0);
+      fg.addColorStop(1, c1);
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(-16, -wid);
+      ctx.quadraticCurveTo(-17 - len * 0.55, -wid * 0.4, -17 - len, 0);
+      ctx.quadraticCurveTo(-17 - len * 0.55, wid * 0.4, -16, wid);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  // Sayap oranye menyapu ke belakang
+  ctx.fillStyle = '#ff8a2a';
+  ctx.strokeStyle = '#ffd9ae';
+  ctx.lineWidth = 1.4;
+  for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(-13, -6);
-    ctx.lineTo(-14 - fl, 0);
-    ctx.lineTo(-13, 6);
+    ctx.moveTo(2, side * 6);
+    ctx.lineTo(-20, side * 21);
+    ctx.lineTo(-24, side * 12);
+    ctx.lineTo(-12, side * 5);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    // Lampu ujung sayap
+    ctx.fillStyle = side < 0 ? '#ff5a5a' : '#4ade80';
+    ctx.beginPath();
+    ctx.arc(-20, side * 20, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff8a2a';
   }
-  // Badan kapal
-  ctx.fillStyle = '#eef2fb';
+  // Badan kapal bergradasi dengan garis panel
+  const hull = ctx.createLinearGradient(30, 0, -18, 0);
+  hull.addColorStop(0, '#ffffff');
+  hull.addColorStop(0.55, '#dbe6f7');
+  hull.addColorStop(1, '#93a9cc');
+  ctx.fillStyle = hull;
   ctx.strokeStyle = '#ff9a3c';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(24, 0);
-  ctx.lineTo(-14, -13);
-  ctx.lineTo(-8, 0);
-  ctx.lineTo(-14, 13);
+  ctx.moveTo(32, 0);
+  ctx.quadraticCurveTo(10, -10, -16, -9);
+  ctx.lineTo(-11, 0);
+  ctx.lineTo(-16, 9);
+  ctx.quadraticCurveTo(10, 10, 32, 0);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // Kokpit
-  ctx.fillStyle = '#7fe7ff';
+  // Strip oranye di punggung + garis panel
+  ctx.strokeStyle = 'rgba(255,138,42,0.9)';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(8, 0, 4.5, 0, Math.PI * 2);
+  ctx.moveTo(24, 0);
+  ctx.lineTo(-8, 0);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(90,110,150,0.55)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(6, -8); ctx.lineTo(2, 8);
+  ctx.moveTo(-6, -8); ctx.lineTo(-9, 8);
+  ctx.stroke();
+  // Kokpit kaca dengan kilau
+  const cock = ctx.createRadialGradient(14, -2, 0, 15, 0, 7);
+  cock.addColorStop(0, '#eafcff');
+  cock.addColorStop(0.5, '#7fe7ff');
+  cock.addColorStop(1, '#1d7ea8');
+  ctx.fillStyle = cock;
+  ctx.beginPath();
+  ctx.ellipse(15, 0, 7.5, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   // Ring progress scan di sekitar kapal
@@ -568,9 +848,13 @@ function bar(ctx, x, y, w, h, frac, fill, label, value) {
 /** Bar atas: judul, fuel/hull, hari/jam, misi, 4 resource dengan target. */
 export function drawTopBar(ctx, game) {
   const g = game;
-  ctx.fillStyle = 'rgba(4,8,22,0.82)';
+  const topGrad = ctx.createLinearGradient(0, 0, VIEW_W, 0);
+  topGrad.addColorStop(0, 'rgba(16,12,34,0.9)');
+  topGrad.addColorStop(0.5, 'rgba(6,12,32,0.88)');
+  topGrad.addColorStop(1, 'rgba(20,10,30,0.9)');
+  ctx.fillStyle = topGrad;
   ctx.fillRect(0, 0, VIEW_W, 62);
-  ctx.fillStyle = 'rgba(255,154,60,0.35)';
+  ctx.fillStyle = 'rgba(255,154,60,0.55)';
   ctx.fillRect(0, 62, VIEW_W, 2);
 
   // Judul
@@ -627,11 +911,7 @@ export function drawChecklist(ctx, game) {
   const x = 14, y = 76, w = 208;
   const rows = 5 + 4;
   const h = 30 + rows * 22 + 12;
-  ctx.fillStyle = 'rgba(4,8,22,0.78)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(255,180,80,0.5)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  panel(ctx, x, y, w, h, 'rgba(255,180,80,0.55)');
   ctx.fillStyle = '#ffb347';
   ctx.font = '700 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -672,11 +952,7 @@ export function drawLogPanel(ctx, game) {
   const w = 300, x = VIEW_W - w - 14, y = 76;
   const maxEntries = 8;
   const h = 30 + maxEntries * 20 + 10;
-  ctx.fillStyle = 'rgba(4,8,22,0.78)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(255,180,80,0.5)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  panel(ctx, x, y, w, h, 'rgba(255,180,80,0.55)');
   ctx.fillStyle = '#ffb347';
   ctx.font = '700 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -744,17 +1020,28 @@ function wrapLines(ctx, text, maxW, maxLines) {
 export function drawMinimap(ctx, game) {
   const g = game;
   const w = 190, h = 132, x = 14, y = VIEW_H - h - 40;
-  ctx.fillStyle = 'rgba(4,8,22,0.78)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(127,231,255,0.4)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  panel(ctx, x, y, w, h, 'rgba(127,231,255,0.45)');
   ctx.fillStyle = '#7fe7ff';
   ctx.font = '700 11px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('PETA SISTEM LENTERA', x + 8, y + 15);
   const sx = (wx) => x + 10 + (wx / WORLD_W) * (w - 20);
   const sy = (wy) => y + 22 + (wy / WORLD_H) * (h - 32);
+  // Orbit planet + sabuk asteroid di minimap
+  ctx.strokeStyle = 'rgba(140,170,230,0.22)';
+  ctx.lineWidth = 1;
+  for (const p of PLANETS) {
+    const orbitR = Math.hypot(p.x - STAR.x, p.y - STAR.y);
+    ctx.beginPath();
+    ctx.ellipse(sx(STAR.x), sy(STAR.y), (orbitR / WORLD_W) * (w - 20), (orbitR / WORLD_H) * (h - 32), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(220,190,150,0.35)';
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath();
+  ctx.ellipse(sx(STAR.x), sy(STAR.y), (1100 / WORLD_W) * (w - 20), (1100 / WORLD_H) * (h - 32), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
   // Bintang
   ctx.fillStyle = '#ffb347';
   ctx.beginPath();
@@ -904,11 +1191,25 @@ export function drawScanWindow(ctx, game) {
   const r = g.scanResult;
   if (!r) return;
   const w = 560, h = 300, x = (VIEW_W - w) / 2 - 120, y = 190;
-  ctx.fillStyle = 'rgba(3,6,18,0.94)';
-  ctx.fillRect(x, y, w, h);
+  // Bayangan + panel membulat bergradasi dengan aksen warna planet
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath();
+  ctx.roundRect(x + 8, y + 10, w, h, 16);
+  ctx.fill();
+  const wg = ctx.createLinearGradient(x, y, x + w, y + h);
+  wg.addColorStop(0, 'rgba(10,20,44,0.97)');
+  wg.addColorStop(1, 'rgba(8,10,30,0.97)');
+  ctx.fillStyle = wg;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 16);
+  ctx.fill();
   ctx.strokeStyle = '#7fe7ff';
   ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.stroke();
+  ctx.fillStyle = r.planet.color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 6, 3);
+  ctx.fill();
   const p = r.planet;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#7fe7ff';
@@ -1029,13 +1330,30 @@ export function drawMapOverlay(ctx, game) {
 
 export function drawEndScreen(ctx, game) {
   const g = game;
-  ctx.fillStyle = 'rgba(2,4,12,0.88)';
+  ctx.fillStyle = 'rgba(2,4,12,0.8)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const won = g.over === 'win';
+  if (won) {
+    // Hujan bintang perayaan deterministik (posisi dari indeks, berkelip dengan t)
+    const tints = ['#ffd166', '#7fe7ff', '#e9a7ff', '#4ade80', '#ffb066'];
+    for (let i = 0; i < 90; i++) {
+      const px = ((i * 137.5) % VIEW_W);
+      const py = ((i * 89.3 + g.t * (14 + (i % 5) * 6)) % (VIEW_H + 40)) - 20;
+      ctx.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(g.t * 2 + i));
+      ctx.fillStyle = tints[i % tints.length];
+      ctx.beginPath();
+      ctx.arc(px, py, 1.6 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.textAlign = 'center';
+  ctx.shadowColor = won ? 'rgba(74,222,128,0.65)' : 'rgba(255,107,107,0.6)';
+  ctx.shadowBlur = 22;
   ctx.fillStyle = won ? '#4ade80' : '#ff6b6b';
-  ctx.font = '800 52px system-ui, sans-serif';
+  ctx.font = '800 56px system-ui, sans-serif';
   ctx.fillText(won ? TEXT.winTitle : (g.over === 'fuel' ? 'TERDAMPAR' : 'KAPAL HANCUR'), VIEW_W / 2, 120);
+  ctx.shadowBlur = 0;
   ctx.fillStyle = '#d7e2ff';
   ctx.font = '16px system-ui, sans-serif';
   const msg = won ? TEXT.winText : (g.over === 'fuel' ? 'Bahan bakar habis jauh dari Stasiun Lentera. Arunika melayang tanpa daya di gelapnya ruang.' : 'Lambung Arunika tak sanggup lagi. Sistem Lentera menyimpan namamu di lognya.');
@@ -1044,10 +1362,29 @@ export function drawEndScreen(ctx, game) {
     // 5 ikon planet bercentang
     let px = VIEW_W / 2 - 220;
     for (const p of PLANETS) {
-      ctx.fillStyle = p.color;
+      // Ikon planet mini bergradasi + halo, cincin untuk Senja
+      const halo = ctx.createRadialGradient(px, 230, 10, px, 230, 44);
+      halo.addColorStop(0, hexA(p.color, 0.45));
+      halo.addColorStop(1, hexA(p.color, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(px, 230, 44, 0, Math.PI * 2);
+      ctx.fill();
+      const pg = ctx.createRadialGradient(px - 9, 220, 3, px, 230, 27);
+      pg.addColorStop(0, p.light);
+      pg.addColorStop(0.6, p.color);
+      pg.addColorStop(1, p.dark);
+      ctx.fillStyle = pg;
       ctx.beginPath();
       ctx.arc(px, 230, 26, 0, Math.PI * 2);
       ctx.fill();
+      if (p.ring) {
+        ctx.strokeStyle = 'rgba(255,233,168,0.9)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(px, 230, 40, 10, -0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle = '#4ade80';
       ctx.font = '800 22px system-ui, sans-serif';
       ctx.fillText('✓', px, 238);

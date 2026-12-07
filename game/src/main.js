@@ -302,13 +302,30 @@ function draw() {
 
 // ---------------------------------------------------------------- hook screenshot
 
+/** Jejak knalpot + api menyala agar kapal terbaca sedang thrust di screenshot. */
+function stageThrust(g) {
+  g.ship.flame = 1;
+  g.ship.thrusting = true;
+  g.ship.trail = [];
+  for (let i = 1; i <= 16; i++) {
+    g.ship.trail.push({
+      x: g.ship.x - Math.cos(g.ship.angle) * (24 + i * 13) + Math.sin(i * 2.7) * 4,
+      y: g.ship.y - Math.sin(g.ship.angle) * (24 + i * 13) + Math.cos(i * 2.3) * 4,
+      life: 0.45 * (1 - i / 20),
+      max: 0.45,
+    });
+  }
+}
+
 function applyShot(shot) {
   const g = game;
+  g.t = 2.5; // fase kedip bintang/denyut yang enak dilihat, tetap deterministik
   if (shot === 'cover') {
-    // Kapal di dekat stasiun, Kirana + Tirta terlihat, misi berjalan
-    g.ship.x = 3250; g.ship.y = 1900; g.ship.angle = Math.PI * 0.25;
-    g.resources = { he3: 10, kristal: 8, air: 0, logam: 0 };
+    // Kapal thrust dari stasiun menuju Tirta; Kirana, stasiun, bintang terlihat
+    g.ship.x = 3205; g.ship.y = 1895; g.ship.angle = -0.32;
+    g.resources = { he3: 10, kristal: 8, air: 6, logam: 4 };
     g.day = 1; g.hour = 10;
+    stageThrust(g);
     const kirana = g.planetStates.find((s) => s.id === 'kirana');
     const senja = g.planetStates.find((s) => s.id === 'senja');
     kirana.found = 1; kirana.scanned = true;
@@ -317,13 +334,15 @@ function applyShot(shot) {
       logEntry(1, 8, 'Berangkat dari Stasiun Lentera. Sistem Lentera menanti.'),
       logEntry(1, 9, 'Menemukan Kawah Sinar di Kirana, +8 Kristal Kirana.'),
       logEntry(1, 10, 'Memindai Cincin Debu Emas di Senja, +10 Helium-3.'),
+      logEntry(1, 10, 'Mengumpulkan Kristal liar, +2 Kristal Kirana.'),
     ];
     g.target = PLANETS.find((p) => p.id === 'tirta');
     g.cam = cameraFor(g.ship);
   } else if (shot === 'scan') {
-    // Kapal dekat Senja, jendela scan terbuka
+    // Kapal dekat Senja, jendela scan terbuka, api thrust terlihat di kanan
     g.ship.x = 4080; g.ship.y = 2830; g.ship.angle = Math.PI * 0.6;
-    g.resources = { he3: 15, kristal: 0, air: 12, logam: 0 };
+    g.resources = { he3: 15, kristal: 8, air: 12, logam: 5 };
+    stageThrust(g);
     g.day = 2; g.hour = 19;
     const tirta = g.planetStates.find((s) => s.id === 'tirta');
     tirta.found = 1; tirta.scanned = true;
@@ -344,9 +363,10 @@ function applyShot(shot) {
     ];
     g.cam = cameraFor(g.ship);
   } else if (shot === 'collect') {
-    // Kapal di Bara, kristal di sekitar, log bertambah
-    g.ship.x = 2450; g.ship.y = 2980; g.ship.angle = -Math.PI * 0.35;
-    g.resources = { he3: 0, kristal: 12, air: 0, logam: 10 };
+    // Kapal thrust di atas Bara, kristal logam di sekitar, log bertambah
+    g.ship.x = 2470; g.ship.y = 2990; g.ship.angle = -Math.PI * 0.32;
+    g.resources = { he3: 10, kristal: 12, air: 6, logam: 12 };
+    stageThrust(g);
     g.day = 3; g.hour = 3;
     const bara = g.planetStates.find((s) => s.id === 'bara');
     bara.found = 1; bara.scanned = true;
@@ -358,7 +378,9 @@ function applyShot(shot) {
     g.target = PLANETS.find((p) => p.id === 'bara');
     g.cam = cameraFor(g.ship);
   } else if (shot === 'win') {
-    // Layar misi selesai penuh
+    // Layar misi selesai penuh; latar Senja + Mega agar ikon tidak bertumpuk stasiun
+    g.ship.x = 4550; g.ship.y = 2680; g.ship.angle = -0.5;
+    stageThrust(g);
     g.resources = { he3: 24, kristal: 19, air: 24, logam: 18 };
     for (const s of g.planetStates) { s.found = 2; s.scanned = true; }
     g.log = [
@@ -402,7 +424,9 @@ function boot() {
       window.__arunika = game;
       if (shot) applyShot(shot);
     }
-    update(dt);
+    // Mode screenshot: bekukan simulasi agar frame deterministik persis
+    // seperti staging (api thrust & jejak tidak sempat padam).
+    if (!shot) update(dt);
     draw();
     // Sinyal sekali-pakai dibersihkan SETELAH update membacanya.
     clearEdges(input);
